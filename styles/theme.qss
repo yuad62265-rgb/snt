@@ -1,0 +1,357 @@
+QWidget {
+    background-color: #30353b;
+    color: #d9dde3;
+    font-family: "Microsoft YaHei UI";
+    font-size: 13px;
+}
+
+QMainWindow, QWidget#centralWidget {
+    background-color: #30353b;
+}
+
+QStackedWidget#pageStack {
+    border: 1px solid #474e57;
+    background: #353b43;
+}
+
+QWidget#navContainer {
+    background: transparent;
+}
+
+QTabBar#mainTabBar {
+    background: transparent;
+}
+
+QTabBar#mainTabBar::tab {
+    background: #3a4149;
+    color: #cfd5dd;
+    border: 1px solid #4d5560;
+    border-bottom: none;
+    padding: 14px 34px;
+    min-width: 126px;
+    font-weight: 600;
+    font-size: 15px;
+}
+
+QTabBar#mainTabBar::tab:selected {
+    background: #4c5662;
+    color: #ffffff;
+}
+
+QTabBar#mainTabBar::tab:hover:!selected {
+    background: #444c56;
+}
+
+QGroupBox {
+    border: 1px solid #4a515a;
+    border-radius: 5px;
+    margin-top: 12px;
+    padding-top: 10px;
+    background-color: #363c44;
+    font-weight: 600;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 12px;
+    padding: 0 6px;
+}
+
+QLabel {
+    background: transparent;
+}
+
+QLabel#tableTitleLabel {
+    color: #f0f3f7;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+QLabel#tableHintLabel,
+QLabel#pageHintLabel,
+QLabel#statCardTitleLabel {
+    color: #9da7b3;
+}
+
+QLabel#statCardValueLabel {
+    color: #eef2f6;
+    font-size: 22px;
+    font-weight: 700;
+}
+
+QLineEdit,
+QComboBox,
+QSpinBox,
+QTextEdit,
+QPlainTextEdit {
+    background-color: #272c32;
+    border: 1px solid #4a515a;
+    border-radius: 4px;
+    padding: 6px 8px;
+    selection-background-color: #4c84ff;
+    min-height: 20px;
+}
+
+QLineEdit:focus,
+QComboBox:focus,
+QSpinBox:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus {
+    border: 1px solid #6b96ff;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 24px;
+}
+
+QSpinBox::up-button,
+QSpinBox::down-button {
+    width: 0px;
+    border: none;
+    background: transparent;
+}
+
+QSpinBox::up-arrow,
+QSpinBox::down-arrow {
+    width: 0px;
+    height: 0px;
+}
+
+QComboBox::down-arrow {
+    width: 10px;
+    height: 10px;
+}
+
+QPushButton {
+    background-color: #4a525c;
+    border: 1px solid #5a6370;
+    border-radius: 4px;
+    padding: 7px 14px;
+    color: #f1f3f5;
+    font-weight: 600;
+}
+
+QPushButton:hover {
+    background-color: #55606c;
+}
+
+QPushButton:pressed {
+    background-color: #404850;
+}
+
+QPushButton[role="success"] {
+    background-color: #2f8f57;
+    border-color: #3ea86a;
+}
+
+QPushButton[role="success"]:hover {
+    background-color: #389f62;
+}
+
+QPushButton[role="warning"] {
+    background-color: #b2741d;
+    border-color: #ca8823;
+}
+
+QPushButton[role="warning"]:hover {
+    background-color: #c17d1b;
+}
+
+QCheckBox {
+    spacing: 6px;
+}
+
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border: 1px solid #66707c;
+    border-radius: 3px;
+    background: #272c32;
+}
+
+QCheckBox::indicator:checked {
+    background: #4c84ff;
+    border-color: #4c84ff;
+}
+
+QTableWidget {
+    background-color: #272c32;
+    alternate-background-color: #2d333a;
+    gridline-color: #414852;
+    border: 1px solid #444b53;
+    border-radius: 4px;
+    selection-background-color: #40597d;
+    selection-color: #ffffff;
+}
+
+QHeaderView::section {
+    background-color: #3c434c;
+    color: #dce1e8;
+    padding: 9px 8px;
+    border: none;
+    border-right: 1px solid #4a515a;
+    border-bottom: 1px solid #4a515a;
+    font-weight: 600;
+}
+
+QMenu {
+    background-color: #31363d;
+    border: 1px solid #4a515a;
+    padding: 6px 0;
+}
+
+QMenu::item {
+    padding: 7px 26px 7px 18px;
+}
+
+QMenu::item:selected {
+    background-color: #4a5562;
+}
+
+QStatusBar {
+    background-color: #2b3036;
+    border-top: 1px solid #444b53;
+}
+
+QStatusBar QLabel {
+    color: #cfd5dd;
+    padding: 0 8px;
+}
+
+QWidget#statisticsBarWidget,
+QWidget#filterBarWidget,
+QWidget#summaryBar,
+QWidget#tableToolbar {
+    background-color: #363c44;
+    border: 1px solid #444b53;
+    border-radius: 4px;
+}
+
+QWidget#summaryBar {
+    margin-top: 12px;
+    min-height: 72px;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+QLabel#pageHintLabel {
+    padding-left: 4px;
+    padding-bottom: 2px;
+}
+
+QWidget#scheduleTimeContainer {
+    background: transparent;
+    border: none;
+}
+
+QWidget#tableToolbar {
+    border: none;
+    border-bottom: 1px solid #444b53;
+    border-radius: 0;
+    padding-bottom: 6px;
+}
+
+QProgressBar {
+    background-color: #272c32;
+    border: 1px solid #4a515a;
+    border-radius: 4px;
+    text-align: center;
+    min-height: 22px;
+}
+
+QProgressBar::chunk {
+    background-color: #4c84ff;
+    border-radius: 3px;
+}
+
+QWidget#buttonContainer {
+    background: transparent;
+    border: none;
+}
+
+QWidget#statCard {
+    background-color: #363c44;
+    border: 1px solid #464d56;
+    border-radius: 5px;
+    min-height: 68px;
+}
+
+QWidget#statCard[accent="success"] {
+    border-left: 4px solid #2f9e5a;
+}
+
+QWidget#statCard[accent="warning"] {
+    border-left: 4px solid #d28a1d;
+}
+
+QWidget#statCard[accent="danger"] {
+    border-left: 4px solid #d04747;
+}
+
+QWidget#statCard[accent="neutral"] {
+    border-left: 4px solid #6b96ff;
+}
+
+QFrame#operationDivider {
+    color: #4a515a;
+    background-color: #4a515a;
+    min-height: 1px;
+    max-height: 1px;
+}
+
+QFrame#filterDivider {
+    color: #4a515a;
+    background-color: #4a515a;
+    min-width: 1px;
+}
+
+QLabel#threadCountLabel,
+QLabel#functionSelectLabel,
+QLabel#delaySecondsLabel,
+QLabel#schedulePlanLabel {
+    color: #cfd5dd;
+    font-weight: 600;
+}
+
+QGroupBox QLabel {
+    color: #cfd5dd;
+    font-weight: 600;
+}
+
+QWidget#filterBarWidget QLabel {
+    color: #cfd5dd;
+    font-weight: 600;
+}
+
+QWidget#filterBarWidget QLineEdit,
+QWidget#filterBarWidget QComboBox {
+    background-color: #262b31;
+}
+
+QTextEdit#logViewer {
+    background-color: #252a30;
+    border: 1px solid #444b53;
+    padding: 10px;
+    line-height: 1.5;
+}
+
+QWidget#accountIndexWidget {
+    background: transparent;
+    border: none;
+}
+
+QLabel#accountIndexLabel {
+    color: #d9dde3;
+    min-width: 18px;
+}
+
+QCheckBox#accountRowCheckBox {
+    spacing: 0;
+}
+
+QCheckBox#accountRowCheckBox::indicator {
+    width: 15px;
+    height: 15px;
+    margin-left: 4px;
+}
