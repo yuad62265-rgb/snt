@@ -26,6 +26,10 @@ class LoginManager:
         self.proxy_service = ProxyService()
         self._stop_requested = False
 
+    @staticmethod
+    def _is_empty_response_result(result: LoginResult) -> bool:
+        return not bool(result.raw)
+
     def stop(self) -> None:
         self._stop_requested = True
 
@@ -100,11 +104,14 @@ class LoginManager:
 
                 last_result = result
                 last_error = result.message
+                should_retry = self._is_empty_response_result(result)
+                if not should_retry:
+                    return result
                 if attempt < self.MAX_RETRIES:
                     self.logger(
                         "WARNING",
                         account.phone,
-                        f"第 {attempt} 次请求失败，准备重试，原因: {result.message}",
+                        f"第 {attempt} 次请求返回为空，准备重试{('并重新分配代理' if use_proxy else '')}",
                     )
             except (requests.Timeout, requests.ConnectionError) as exc:
                 last_error = f"网络异常或超时: {exc}"
