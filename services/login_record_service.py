@@ -28,6 +28,21 @@ class LoginRecordService:
         }
         self.file_path.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    def save_records(self, records_to_merge: list[dict[str, Any]]) -> None:
+        records = self.load_all()
+        for record in records_to_merge:
+            phone = str(record.get("phone", "")).strip()
+            if not phone:
+                continue
+            records[phone] = {
+                "phone": phone,
+                "password": str(record.get("password", "")),
+                "token": str(record.get("token", "")),
+                "login_status": str(record.get("login_status", "")),
+                "action_status": str(record.get("action_status", "")),
+            }
+        self.file_path.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+
     def get(self, phone: str) -> dict[str, Any] | None:
         return self.load_all().get(phone)
 

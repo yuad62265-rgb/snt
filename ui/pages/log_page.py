@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from PySide6.QtCore import Signal, Slot
+from collections import deque
+
+from PySide6.QtCore import QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -26,8 +28,11 @@ class LogPage(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._pending_logs: deque[tuple[str, str, str]] = deque()
+        self._error_count = 0
         self._build_ui()
         self._connect_signals()
+        self._build_flush_timer()
         self._load_demo_logs()
 
     def _build_ui(self) -> None:
@@ -101,14 +106,24 @@ class LogPage(QWidget):
         self.export_log_button.clicked.connect(self.on_export_logs_requested)
         self.auto_scroll_checkbox.toggled.connect(self.on_auto_scroll_toggled)
 
+    def _build_flush_timer(self) -> None:
+        self.flush_timer = QTimer(self)
+        self.flush_timer.setInterval(120)
+        self.flush_timer.timeout.connect(self._flush_pending_logs)
+        self.flush_timer.start()
+
     def _load_demo_logs(self) -> None:
         self.log_viewer.clear()
-        self.log_viewer.append_log("INFO", "系统", "界面初始化完成，等待执行任务")
-        self._update_statistics(1, 0, 0)
+        self._pending_logs.clear()
+        self._error_count = 0
+        self.enqueue_runtime_log("INFO", "系统", "界面初始化完成，等待执行任务")
+        self._flush_pending_logs()
 
-    def _update_statistics(self, total_count: int, error_count: int, current_task_count: int) -> None:
+    def _update_statistics(self) -> None:
+        total_count = max(0, self.log_viewer.document().blockCount())
+        current_task_count = max(0, total_count - self._error_count)
         self.total_log_count_label.setText(f"总日志数: {total_count}")
-        self.error_count_label.setText(f"错误数: {error_count}")
+        self.error_count_label.setText(f"错误数: {self._error_count}")
         self.current_task_count_label.setText(f"当前任务数: {current_task_count}")
 
     @Slot(str)
@@ -125,8 +140,10 @@ class LogPage(QWidget):
 
     @Slot()
     def on_clear_logs_requested(self) -> None:
+        self._pending_logs.clear()
+        self._error_count = 0
         self.log_viewer.clear()
-        self._update_statistics(0, 0, 0)
+        self._update_statistics()
         self.clear_logs_requested.emit()
 
     @Slot()
@@ -138,9 +155,23 @@ class LogPage(QWidget):
         self.log_viewer.set_auto_scroll_enabled(checked)
         self.auto_scroll_toggled.emit(checked)
 
+    def enqueue_runtime_log(self, level: str, account: str, message: str) -> None:
+        self._pending_logs.append((level, account, message))
+
     def append_runtime_log(self, level: str, account: str, message: str) -> None:
-        self.log_viewer.append_log(level, account, message)
-        total_count = max(0, self.log_viewer.document().blockCount())
-        error_count = self.log_viewer.toPlainText().count("[ERROR]")
-        current_task_count = max(0, total_count - error_count)
-        self._update_statistics(total_count, error_count, current_task_count)
+        self.enqueue_runtime_log(level, account, message)
+
+    def _flush_pending_logs(self) -> None:
+        if not self._pending_logs:
+            return
+
+        batch: list[tuple[str, str, str]] = []
+        while self._pending_logs and len(batch) < 120:
+            batch.append(self._pending_logs.popleft())
+
+        for level, account, message in batch:
+            if level.upper() == "ERROR":
+                self._error_count += 1
+            self.log_viewer.append_log(level, account, message)
+
+        self._update_statistics()

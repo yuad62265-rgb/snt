@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from datetime import datetime
+from typing import Any
 
 from PySide6.QtCore import QTimer, Slot
 from PySide6.QtWidgets import (
@@ -18,7 +20,7 @@ from PySide6.QtWidgets import (
 
 from services.login_manager import AccountTask, LoginManager
 from services.login_record_service import LoginRecordService
-from services.proxy_service import ProxyService
+from services.proxy_service import ProxyFetchResult, ProxyService
 from ui.pages.home_page import HomePage
 from ui.pages.log_page import LogPage
 from ui.pages.proxy_page import ProxyPage
@@ -30,17 +32,23 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("批量任务工具")
         self.resize(1440, 900)
         self.setMinimumSize(1200, 760)
+
         self.login_manager = LoginManager(self.append_log)
         self.proxy_service = ProxyService()
         self.login_record_service = LoginRecordService()
+
         self._current_task: asyncio.Task | None = None
-        self._syncing_login_records = False
+        self._proxy_test_task: asyncio.Task | None = None
+        self._record_write_task: asyncio.Task | None = None
         self._last_schedule_signature = ""
+        self._pending_ui_results: deque[tuple[int, Any, str]] = deque()
+        self._pending_record_writes: dict[str, dict[str, str]] = {}
 
         self._build_ui()
         self._create_status_bar()
         self._connect_signals()
         self._start_clock()
+        self._start_ui_flush_timer()
         self.apply_saved_login_records()
 
     def _build_ui(self) -> None:
@@ -104,7 +112,6 @@ class MainWindow(QMainWindow):
         self.home_page.stop_requested.connect(self.on_stop_requested)
         self.home_page.function_changed.connect(self.on_function_changed)
         self.home_page.account_table.custom_context_action_triggered.connect(self.on_account_context_action)
-        self.home_page.account_table.rows_changed.connect(self.apply_saved_login_records)
         self.proxy_page.proxy_link_test_requested.connect(self.on_proxy_test_requested)
 
     def _start_clock(self) -> None:
@@ -112,6 +119,12 @@ class MainWindow(QMainWindow):
         self.clock_timer.timeout.connect(self.update_clock)
         self.clock_timer.start(1000)
         self.update_clock()
+
+    def _start_ui_flush_timer(self) -> None:
+        self.ui_flush_timer = QTimer(self)
+        self.ui_flush_timer.setInterval(80)
+        self.ui_flush_timer.timeout.connect(self._flush_pending_ui_work)
+        self.ui_flush_timer.start()
 
     @Slot()
     def update_clock(self) -> None:
@@ -168,8 +181,14 @@ class MainWindow(QMainWindow):
             self.append_log("WARNING", "系统", "表格中没有可执行的账号，请先右键粘贴手机号和密码")
             return
 
-        for account in accounts:
-            self.home_page.mark_row_running(account.row)
+        table = self.home_page.account_table
+        table.setUpdatesEnabled(False)
+        try:
+            for account in accounts:
+                self.home_page.mark_row_running(account.row)
+        finally:
+            table.setUpdatesEnabled(True)
+            table.viewport().update()
 
         self.progress_bar.setValue(0)
         self.home_page.set_running_state(True)
@@ -207,59 +226,62 @@ class MainWindow(QMainWindow):
 
     @Slot(str)
     def on_account_context_action(self, action_key: str) -> None:
-        if action_key == "load_login_records":
-            if self.home_page.account_table.rowCount() == 0:
-                imported = self.load_all_login_records_to_table()
-                if imported == 0:
-                    self.main_status_bar.showMessage("本地没有可读取的登录记录", 3000)
-                return
-            matched = self.apply_saved_login_records(force_notice=True)
-            if matched == 0:
-                self.main_status_bar.showMessage("未匹配到可读取的登录记录", 3000)
+        if action_key != "load_login_records":
+            return
+
+        if self.home_page.account_table.rowCount() == 0:
+            imported = self.load_all_login_records_to_table()
+            if imported == 0:
+                self.main_status_bar.showMessage("本地没有可读取的登录记录", 3000)
+            return
+
+        matched = self.apply_saved_login_records(force_notice=True)
+        if matched == 0:
+            self.main_status_bar.showMessage("未匹配到可读取的登录记录", 3000)
 
     @Slot(int)
     def on_proxy_test_requested(self, requested_count: int) -> None:
-        result = self.proxy_service.fetch_proxies(requested_count)
+        if self._proxy_test_task and not self._proxy_test_task.done():
+            self.append_log("WARNING", "系统", "代理测试正在进行，请稍后")
+            return
+
+        self.proxy_page.test_proxy_button.setEnabled(False)
+        self.append_log("INFO", "系统", f"开始测试代理提取，数量={requested_count}")
+        self._proxy_test_task = asyncio.create_task(self._run_proxy_test(requested_count))
+        self._proxy_test_task.add_done_callback(lambda _: self.proxy_page.test_proxy_button.setEnabled(True))
+
+    async def _run_proxy_test(self, requested_count: int) -> None:
+        result = await asyncio.to_thread(self.proxy_service.fetch_proxies, requested_count)
+        self._apply_proxy_test_result(result)
+
+    def _apply_proxy_test_result(self, result: ProxyFetchResult) -> None:
         self.proxy_page.apply_test_result(result)
         self.append_log("INFO" if result.success else "ERROR", "系统", result.message)
 
     def on_login_progress(self, row: int, result) -> None:
-        password = self.home_page.account_table.item(row, self.home_page.account_table.PASSWORD_COLUMN).text()
-        self.home_page.apply_login_result(
-            row=row,
-            token=result.token,
-            login_status=result.login_status,
-            action_status=result.action_status,
-        )
-        if result.success and result.token:
-            self.login_record_service.save_record(
-                result.phone,
-                password,
-                result.token,
-                result.login_status,
-                result.action_status,
-            )
+        password_item = self.home_page.account_table.item(row, self.home_page.account_table.PASSWORD_COLUMN)
+        password = password_item.text() if password_item is not None else ""
+        self._pending_ui_results.append((row, result, password))
 
     def on_progress_changed(self, completed: int, total: int, percent: int) -> None:
         self.progress_bar.setValue(percent)
         self.notice_label.setText(f"系统公告: 执行进度 {completed}/{total}")
 
     def apply_saved_login_records(self, force_notice: bool = False) -> int:
-        if self._syncing_login_records:
-            return 0
-
-        self._syncing_login_records = True
+        records_map = self.login_record_service.load_all()
         matched = 0
+        table = self.home_page.account_table
+        table.setUpdatesEnabled(False)
         try:
-            for payload in self.home_page.account_table.row_payloads():
+            for payload in table.row_payloads():
                 phone = str(payload["phone"]).strip()
                 if not phone:
                     continue
-                record = self.login_record_service.get(phone)
+                record = records_map.get(phone)
                 if not record:
                     continue
                 matched += 1
-                self.home_page.account_table.update_row_status(
+                table.update_row_status(
                     int(payload["row"]),
                     password=str(record.get("password", "")),
                     token=str(record.get("token", "")),
@@ -267,7 +289,8 @@ class MainWindow(QMainWindow):
                     action_status=str(record.get("action_status", "已匹配登录记录")),
                 )
         finally:
-            self._syncing_login_records = False
+            table.setUpdatesEnabled(True)
+            table.viewport().update()
 
         if force_notice:
             self.append_log("INFO", "系统", f"已读取登录记录，匹配 {matched} 条")
@@ -294,11 +317,45 @@ class MainWindow(QMainWindow):
         self.append_log("INFO", "系统", f"已从本地登录记录导入 {len(rows)} 条账号")
         return len(rows)
 
+    def _flush_pending_ui_work(self) -> None:
+        if not self._pending_ui_results and not self._pending_record_writes:
+            return
+
+        table = self.home_page.account_table
+        if self._pending_ui_results:
+            table.setUpdatesEnabled(False)
+            try:
+                while self._pending_ui_results:
+                    row, result, password = self._pending_ui_results.popleft()
+                    self.home_page.apply_login_result(
+                        row=row,
+                        token=result.token,
+                        login_status=result.login_status,
+                        action_status=result.action_status,
+                    )
+                    if result.success and result.token:
+                        self._pending_record_writes[result.phone] = {
+                            "phone": result.phone,
+                            "password": password,
+                            "token": result.token,
+                            "login_status": result.login_status,
+                            "action_status": result.action_status,
+                        }
+            finally:
+                table.setUpdatesEnabled(True)
+                table.viewport().update()
+
+        if self._pending_record_writes and (self._record_write_task is None or self._record_write_task.done()):
+            batch = list(self._pending_record_writes.values())
+            self._pending_record_writes.clear()
+            self._record_write_task = asyncio.create_task(asyncio.to_thread(self.login_record_service.save_records, batch))
+
     def _restore_after_task(self) -> None:
+        self._flush_pending_ui_work()
         self.home_page.set_running_state(False)
         if 0 < self.progress_bar.value() < 100:
             self.progress_bar.setValue(100)
 
     def append_log(self, level: str, account: str, message: str) -> None:
-        self.log_page.append_runtime_log(level, account, message)
+        self.log_page.enqueue_runtime_log(level, account, message)
         self.notice_label.setText(f"系统公告: {message}")
