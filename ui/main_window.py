@@ -181,6 +181,11 @@ class MainWindow(QMainWindow):
             self.append_log("WARNING", "系统", "表格中没有可执行的账号，请先右键粘贴手机号和密码")
             return
 
+        if self.home_page.use_proxy_checkbox.isChecked():
+            self.login_manager.proxy_service.clear_pool()
+            self.proxy_service.clear_pool()
+            self.append_log("INFO", "系统", "任务启动前已清空代理池，准备重新提取代理")
+
         table = self.home_page.account_table
         table.setUpdatesEnabled(False)
         try:

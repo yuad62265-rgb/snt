@@ -26,13 +26,17 @@ class ProxyService:
     def get_extract_link(self) -> str:
         return self.settings.value("proxy/extract_link", "", str).strip()
 
+    def clear_pool(self) -> None:
+        self._pool = []
+        self._allocator = cycle([])
+
     def fetch_proxies(self, requested_count: int) -> ProxyFetchResult:
         extract_link = self.get_extract_link()
         if not extract_link:
             return ProxyFetchResult(False, "未配置代理提取链接", [])
         target_url = self._set_num_parameter(extract_link, max(1, requested_count))
         try:
-            response = requests.get(target_url, timeout=20)
+            response = requests.get(target_url, timeout=5)
             response.raise_for_status()
             proxies = self._parse_proxy_response(response)
             if not proxies:

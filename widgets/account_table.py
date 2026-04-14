@@ -107,6 +107,7 @@ class AccountTableWidget(QTableWidget):
                     widget = AccountIndexWidget(text, self)
                     widget.toggled.connect(self._on_index_toggled)
                     self.setCellWidget(row_index, column_index, widget)
+                    widget.set_checked(True)
                 else:
                     item = QTableWidgetItem(text)
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)

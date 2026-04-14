@@ -57,7 +57,7 @@ class ProtocolService:
     ) -> None:
         self.session = requests.Session()
         self.session.trust_env = False
-        self.timeout = 20
+        self.timeout = 5
         self.request_logger = request_logger
         self._trace: dict[str, Any] = {}
         if proxy:
