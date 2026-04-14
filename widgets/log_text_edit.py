@@ -27,6 +27,9 @@ class LogTextEdit(QTextEdit):
 
     def append_log(self, level: str, account: str, message: str) -> None:
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.append_entry(timestamp, level, account, message)
+
+    def append_entry(self, timestamp: str, level: str, account: str, message: str) -> None:
         level_color = self.LEVEL_COLORS.get(level.upper(), "#d9dde3")
         account_text = account or "-"
         html = (
@@ -43,6 +46,20 @@ class LogTextEdit(QTextEdit):
             cursor = self.textCursor()
             cursor.movePosition(QTextCursor.MoveOperation.End)
             self.setTextCursor(cursor)
+
+    def set_entries(self, entries) -> None:
+        self.setUpdatesEnabled(False)
+        try:
+            self.clear()
+            for entry in entries:
+                self.append_entry(
+                    entry.timestamp,
+                    entry.level,
+                    entry.account,
+                    entry.message,
+                )
+        finally:
+            self.setUpdatesEnabled(True)
 
     def _badge_background(self, level: str) -> str:
         return {

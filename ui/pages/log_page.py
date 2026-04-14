@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import dataclass
+from datetime import datetime
 
 from PySide6.QtCore import QTimer, Signal, Slot
 from PySide6.QtWidgets import (
@@ -18,18 +20,23 @@ from PySide6.QtWidgets import (
 from widgets.log_text_edit import LogTextEdit
 
 
+@dataclass(slots=True)
+class LogEntry:
+    timestamp: str
+    level: str
+    account: str
+    message: str
+
+
 class LogPage(QWidget):
-    filter_level_changed = Signal(str)
-    account_keyword_changed = Signal(str)
-    task_keyword_changed = Signal(str)
     clear_logs_requested = Signal()
     export_logs_requested = Signal()
     auto_scroll_toggled = Signal(bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._pending_logs: deque[tuple[str, str, str]] = deque()
-        self._error_count = 0
+        self._pending_logs: deque[LogEntry] = deque()
+        self._all_logs: list[LogEntry] = []
         self._build_ui()
         self._connect_signals()
         self._build_flush_timer()
@@ -52,12 +59,12 @@ class LogPage(QWidget):
 
         self.account_keyword_label = QLabel("账号关键字", self.filter_bar_widget)
         self.account_keyword_line_edit = QLineEdit(self.filter_bar_widget)
-        self.account_keyword_line_edit.setPlaceholderText("输入手机号或账号标识")
+        self.account_keyword_line_edit.setPlaceholderText("输入手机号、代理或账号标识")
         self.account_keyword_line_edit.setMinimumWidth(220)
 
         self.task_keyword_label = QLabel("任务关键字", self.filter_bar_widget)
         self.task_keyword_line_edit = QLineEdit(self.filter_bar_widget)
-        self.task_keyword_line_edit.setPlaceholderText("输入任务名称")
+        self.task_keyword_line_edit.setPlaceholderText("输入请求名或消息关键字")
         self.task_keyword_line_edit.setMinimumWidth(220)
 
         self.auto_scroll_checkbox = QCheckBox("自动滚动", self.filter_bar_widget)
@@ -91,7 +98,7 @@ class LogPage(QWidget):
         statistics_layout.setSpacing(18)
         self.total_log_count_label = QLabel("总日志数: 0", self.statistics_bar_widget)
         self.error_count_label = QLabel("错误数: 0", self.statistics_bar_widget)
-        self.current_task_count_label = QLabel("当前任务数: 0", self.statistics_bar_widget)
+        self.current_task_count_label = QLabel("当前显示: 0", self.statistics_bar_widget)
         statistics_layout.addWidget(self.total_log_count_label)
         statistics_layout.addWidget(self.error_count_label)
         statistics_layout.addWidget(self.current_task_count_label)
@@ -99,9 +106,9 @@ class LogPage(QWidget):
         page_layout.addWidget(self.statistics_bar_widget)
 
     def _connect_signals(self) -> None:
-        self.log_level_combobox.currentTextChanged.connect(self.on_filter_level_changed)
-        self.account_keyword_line_edit.textChanged.connect(self.on_account_keyword_changed)
-        self.task_keyword_line_edit.textChanged.connect(self.on_task_keyword_changed)
+        self.log_level_combobox.currentTextChanged.connect(self.apply_filters)
+        self.account_keyword_line_edit.textChanged.connect(self.apply_filters)
+        self.task_keyword_line_edit.textChanged.connect(self.apply_filters)
         self.clear_log_button.clicked.connect(self.on_clear_logs_requested)
         self.export_log_button.clicked.connect(self.on_export_logs_requested)
         self.auto_scroll_checkbox.toggled.connect(self.on_auto_scroll_toggled)
@@ -115,35 +122,43 @@ class LogPage(QWidget):
     def _load_demo_logs(self) -> None:
         self.log_viewer.clear()
         self._pending_logs.clear()
-        self._error_count = 0
+        self._all_logs.clear()
         self.enqueue_runtime_log("INFO", "系统", "界面初始化完成，等待执行任务")
         self._flush_pending_logs()
 
-    def _update_statistics(self) -> None:
-        total_count = max(0, self.log_viewer.document().blockCount())
-        current_task_count = max(0, total_count - self._error_count)
+    @Slot()
+    def apply_filters(self) -> None:
+        level_filter = self.log_level_combobox.currentText().strip().upper()
+        account_keyword = self.account_keyword_line_edit.text().strip().lower()
+        task_keyword = self.task_keyword_line_edit.text().strip().lower()
+
+        filtered: list[LogEntry] = []
+        error_count = 0
+        for entry in self._all_logs:
+            if level_filter and level_filter != "全部" and entry.level.upper() != level_filter:
+                continue
+            if account_keyword and account_keyword not in entry.account.lower():
+                continue
+            if task_keyword and task_keyword not in entry.message.lower() and task_keyword not in entry.account.lower():
+                continue
+            filtered.append(entry)
+            if entry.level.upper() == "ERROR":
+                error_count += 1
+
+        self.log_viewer.set_entries(filtered)
+        self._update_statistics(total_count=len(self._all_logs), filtered_count=len(filtered), error_count=error_count)
+
+    def _update_statistics(self, total_count: int, filtered_count: int, error_count: int) -> None:
         self.total_log_count_label.setText(f"总日志数: {total_count}")
-        self.error_count_label.setText(f"错误数: {self._error_count}")
-        self.current_task_count_label.setText(f"当前任务数: {current_task_count}")
-
-    @Slot(str)
-    def on_filter_level_changed(self, level_text: str) -> None:
-        self.filter_level_changed.emit(level_text)
-
-    @Slot(str)
-    def on_account_keyword_changed(self, keyword: str) -> None:
-        self.account_keyword_changed.emit(keyword)
-
-    @Slot(str)
-    def on_task_keyword_changed(self, keyword: str) -> None:
-        self.task_keyword_changed.emit(keyword)
+        self.error_count_label.setText(f"错误数: {error_count}")
+        self.current_task_count_label.setText(f"当前显示: {filtered_count}")
 
     @Slot()
     def on_clear_logs_requested(self) -> None:
         self._pending_logs.clear()
-        self._error_count = 0
+        self._all_logs.clear()
         self.log_viewer.clear()
-        self._update_statistics()
+        self._update_statistics(total_count=0, filtered_count=0, error_count=0)
         self.clear_logs_requested.emit()
 
     @Slot()
@@ -156,7 +171,14 @@ class LogPage(QWidget):
         self.auto_scroll_toggled.emit(checked)
 
     def enqueue_runtime_log(self, level: str, account: str, message: str) -> None:
-        self._pending_logs.append((level, account, message))
+        self._pending_logs.append(
+            LogEntry(
+                timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                level=level,
+                account=account,
+                message=message,
+            )
+        )
 
     def append_runtime_log(self, level: str, account: str, message: str) -> None:
         self.enqueue_runtime_log(level, account, message)
@@ -165,13 +187,10 @@ class LogPage(QWidget):
         if not self._pending_logs:
             return
 
-        batch: list[tuple[str, str, str]] = []
-        while self._pending_logs and len(batch) < 120:
-            batch.append(self._pending_logs.popleft())
+        while self._pending_logs and len(self._pending_logs) > 0:
+            entry = self._pending_logs.popleft()
+            self._all_logs.append(entry)
+            if len(self._all_logs) > 5000:
+                self._all_logs.pop(0)
 
-        for level, account, message in batch:
-            if level.upper() == "ERROR":
-                self._error_count += 1
-            self.log_viewer.append_log(level, account, message)
-
-        self._update_statistics()
+        self.apply_filters()
